@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>FieldOps – เดโม</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{--bg:#131c2e;--card:#26334a;--line:#3d4d66;--txt:#f1f5f9;--mut:#a9b6cc;--pri:#3b82f6;--ok:#22c55e;--bad:#ef4444;--warn:#f59e0b;--go:#16c172;}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  body{margin:0;font-family:-apple-system,"Segoe UI",Roboto,"Noto Sans Thai",sans-serif;background:var(--bg);color:var(--txt);padding-bottom:74px;}
+  header{position:sticky;top:0;background:#0b1220;padding:12px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;z-index:5;}
+  header b{font-size:18px;} header small{color:var(--mut);}
+  .wrap{padding:14px;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;}
+  .card h3{margin:0 0 4px;font-size:16px;}
+  .row{display:flex;justify-content:space-between;gap:8px;align-items:center;}
+  .mut{color:var(--mut);font-size:13px;}
+  .tag{font-size:12px;padding:3px 9px;border-radius:999px;font-weight:600;}
+  button{font-family:inherit;border:none;border-radius:10px;padding:11px 14px;font-size:15px;font-weight:600;cursor:pointer;}
+  .btn-pri{background:var(--pri);color:#fff;width:100%;}
+  .btn-ghost{background:transparent;color:var(--txt);border:1px solid var(--line);}
+  select,input,textarea{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:#16213a;color:var(--txt);font-size:15px;font-family:inherit;margin-top:6px;}
+  label{font-size:13px;color:var(--mut);display:block;margin-top:12px;}
+  nav{position:fixed;bottom:0;left:0;right:0;background:#0b1220;border-top:1px solid var(--line);display:flex;}
+  nav button{flex:1;background:none;color:var(--mut);border-radius:0;padding:9px 0;font-size:11px;display:flex;flex-direction:column;gap:3px;align-items:center;}
+  nav button.active{color:var(--pri);}
+  .pill{display:inline-block;background:#16213a;border:1px solid var(--line);border-radius:8px;padding:5px 9px;font-size:12px;margin:3px 4px 0 0;}
+  .nav-go{display:inline-flex;align-items:center;gap:5px;background:var(--go);color:#04231a;font-weight:700;font-size:13px;padding:8px 14px;border-radius:10px;text-decoration:none;white-space:nowrap;box-shadow:0 1px 0 rgba(0,0,0,.2);}
+  .nav-go:active{transform:scale(.97);}
+  .chip{display:inline-block;padding:5px 11px;border-radius:999px;font-size:12px;margin:0 5px 6px 0;border:1px solid var(--line);background:var(--card);color:#cbd5e1;cursor:pointer;}
+  .chip.on{background:var(--pri);border-color:var(--pri);color:#fff;}
+  .gps{font-size:13px;padding:8px 10px;border-radius:8px;background:#0b1220;border:1px solid var(--line);margin-top:6px;}
+  .center{text-align:center;color:var(--mut);padding:36px 10px;}
+  .bar{height:8px;background:#0b1220;border-radius:6px;overflow:hidden;margin-top:6px;}.bar>i{display:block;height:100%;background:var(--ok);}
+  .spin{display:inline-block;width:16px;height:16px;border:2px solid var(--mut);border-top-color:var(--pri);border-radius:50%;animation:sp 1s linear infinite;vertical-align:middle;}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  .ok{color:var(--ok);}.bad{color:var(--bad);}.warn{color:var(--warn);}
+  #map{height:60vh;border-radius:14px;border:1px solid var(--line);}
+  .leaflet-popup-content{margin:10px 12px;font-family:inherit;} .leaflet-container{background:#0b1220;}
+  .demo-flag{background:#854d0e;color:#fde68a;font-size:11px;text-align:center;padding:4px;}
+</style>
+</head>
+<body>
+<header><div><b>FieldOps</b> <small>ปาริชาติ · agent</small></div><small class="ok">เดโม</small></header>
+<div class="demo-flag">โหมดเดโม – ข้อมูลตัวอย่าง (แอปจริงดึงจาก Google Sheet)</div>
+<div class="wrap" id="view"></div>
+
+<nav>
+  <button data-tab="list" class="active" onclick="go('list')"><span style="font-size:18px">📋</span>งาน</button>
+  <button data-tab="map" onclick="go('map')"><span style="font-size:18px">📍</span>แผนที่</button>
+  <button data-tab="route" onclick="go('route')"><span style="font-size:18px">🗺️</span>เส้นทาง</button>
+  <button data-tab="dash" onclick="go('dash')"><span style="font-size:18px">📊</span>Dashboard</button>
+</nav>
+
+<script>
+var TICKETS=[
+ {id:'T-1',shop:'ร้านอาหารก๋างโต้ง',dist:'เมืองแม่ฮ่องสอน',prov:'แม่ฮ่องสอน',tid:'1283970',wo:'WNOP-EL29000W',phone:'065-269-6646',debt:5000,status:'New',lat:19.301,lng:97.968},
+ {id:'T-3',shop:'ร้านของฝากปาย',dist:'ปาย',prov:'แม่ฮ่องสอน',tid:'3319922',wo:'WNOP-PA00045',phone:'082-222-2222',debt:1800,status:'New',lat:19.358,lng:98.439},
+ {id:'T-2',shop:'ร้านกาแฟริมเขา',dist:'เมืองเชียงใหม่',prov:'เชียงใหม่',tid:'2218811',wo:'WNOP-CM00012',phone:'081-111-1111',debt:3200,status:'On Site',lat:18.796,lng:98.979},
+ {id:'T-4',shop:'ครัวบ้านสวน',dist:'หางดง',prov:'เชียงใหม่',tid:'4410055',wo:'WNOP-HD00078',phone:'083-333-3333',debt:0,status:'Completed',lat:18.689,lng:98.918},
+ {id:'T-5',shop:'ร้านส้มตำริมโขง',dist:'เมืองขอนแก่น',prov:'ขอนแก่น',tid:'5510066',wo:'WNOP-KK00021',phone:'084-444-4444',debt:4200,status:'New',lat:16.43,lng:102.83},
+ {id:'T-6',shop:'ร้านข้าวมันไก่',dist:'จตุจักร',prov:'กรุงเทพฯ',tid:'6610077',wo:'WNOP-BK00099',phone:'085-555-5555',debt:2500,status:'On Site',lat:13.74,lng:100.52},
+ {id:'T-7',shop:'ร้านซีฟู้ดป่าตอง',dist:'กะทู้',prov:'ภูเก็ต',tid:'7710088',wo:'WNOP-PK00033',phone:'086-666-6666',debt:6800,status:'Failed',lat:7.90,lng:98.30}
+];
+var STATUSES=['New','Assigned','In Progress','On Site','Completed','Failed','Postponed'];
+var STC={'New':'#3b82f6','Assigned':'#6366f1','In Progress':'#f59e0b','On Site':'#f59e0b','Completed':'#22c55e','Failed':'#ef4444','Postponed':'#64748b'};
+var STBG={'New':['#1e3a8a','#bfdbfe'],'On Site':['#854d0e','#fde68a'],'Completed':['#14532d','#bbf7d0'],'Failed':['#7f1d1d','#fecaca']};
+var TAB='list',FILT={status:'all',prov:'all'},CUR=null,GPS=null,SLIP=null,_map=null;
+var $=function(s){return document.querySelector(s);};
+function esc(s){return String(s==null?'':s).replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c];});}
+function tag(s){var c=STBG[s]||['#475569','#e2e8f0'];return '<span class="tag" style="background:'+c[0]+';color:'+c[1]+'">'+esc(s)+'</span>';}
+function go(t){TAB=t;document.querySelectorAll('nav button').forEach(function(b){b.classList.toggle('active',b.dataset.tab===t);});render();}
+function render(){({list:list,map:mapView,route:route,dash:dash}[TAB])();}
+function apply(a){return a.filter(function(t){return (FILT.status==='all'||t.status===FILT.status)&&(FILT.prov==='all'||t.prov===FILT.prov);});}
+var PROVS=['all'].concat(TICKETS.map(function(s){return s.prov;}).filter(function(v,i,a){return a.indexOf(v)===i;}));
+function filterBar(){
+  var sts=['all','New','On Site','Completed','Failed'];
+  var h='<div>'+sts.map(function(s){return '<span class="chip'+(FILT.status===s?' on':'')+'" onclick="FILT.status=\''+s+'\';render()">'+(s==='all'?'ทั้งหมด':s)+'</span>';}).join('')+'</div>';
+  h+='<div style="margin-bottom:6px">'+PROVS.map(function(p){return '<span class="chip'+(FILT.prov===p?' on':'')+'" onclick="FILT.prov=\''+p+'\';render()">'+(p==='all'?'ทุกจังหวัด':p)+'</span>';}).join('')+'</div>';
+  return h;
+}
+
+function list(){
+  var data=apply(TICKETS);
+  var open=data.filter(function(t){return t.status!=='Completed'&&t.status!=='Failed';});
+  var done=data.filter(function(t){return t.status==='Completed'||t.status==='Failed';});
+  var h=filterBar()+'<div class="mut" style="margin-bottom:8px">พบ '+data.length+' ร้าน · ค้าง '+open.length+' · เสร็จ '+done.length+'</div>';
+  if(!data.length)h+='<div class="center">ไม่พบร้านตามตัวกรอง</div>';
+  open.concat(done).forEach(function(t){
+    h+='<div class="card" onclick="detail(\''+t.id+'\')"><div class="row"><h3>'+esc(t.shop)+'</h3>'+tag(t.status)+'</div><div class="mut">'+esc(t.dist)+' · '+esc(t.prov)+' · TID '+esc(t.tid)+'</div><div class="mut">📞 '+esc(t.phone)+' · หนี้ค้าง '+t.debt.toLocaleString()+'</div></div>';
+  });
+  $('#view').innerHTML=h;
+}
+function detail(id){
+  var t=TICKETS.find(function(x){return x.id===id;});CUR=t;GPS=null;SLIP=null;
+  $('#view').innerHTML='<button class="btn-ghost" onclick="go(\'list\')">← กลับ</button>'+
+   '<div class="card" style="margin-top:10px"><div class="row"><h3>'+esc(t.shop)+'</h3>'+tag(t.status)+'</div><div class="mut">'+esc(t.dist)+' '+esc(t.prov)+'</div>'+
+   '<div style="margin-top:8px"><span class="pill">TID '+esc(t.tid)+'</span><span class="pill">WO '+esc(t.wo)+'</span><span class="pill">หนี้ '+t.debt.toLocaleString()+'</span></div>'+
+   '<a class="pill" target="_blank" href="https://www.google.com/maps?q='+t.lat+','+t.lng+'">📍 เปิดแผนที่</a></div>'+
+   '<div class="card"><label>อัปเดตสถานะ</label><select id="st">'+STATUSES.map(function(s){return '<option '+(s===t.status?'selected':'')+'>'+s+'</option>';}).join('')+'</select>'+
+   '<label>หมายเหตุ</label><textarea id="note" rows="2" placeholder="เก็บเครื่องแล้ว / ร้านปิด ..."></textarea>'+
+   '<label>📍 ตำแหน่งที่อัปเดต (บังคับ)</label><div class="gps" id="gpsBox">ยังไม่ได้จับพิกัด</div><button class="btn-ghost" style="margin-top:6px;width:100%" onclick="grabGps()">จับตำแหน่ง GPS</button>'+
+   '<label>📷 รูปหน้าร้าน</label><input type="file" accept="image/*" capture="environment">'+
+   '<label>🧾 สลิปโอนเงิน → ตรวจ SlipOK</label><input type="file" accept="image/*" onchange="fakeSlip()"><div id="slipBox"></div></div>'+
+   '<button class="btn-pri" onclick="save(this)">บันทึกการอัปเดต</button><div style="height:14px"></div>';
+}
+function grabGps(){
+  $('#gpsBox').innerHTML='<span class="spin"></span> กำลังจับพิกัด…';
+  if(!navigator.geolocation){$('#gpsBox').textContent='อุปกรณ์ไม่รองรับ GPS';return;}
+  navigator.geolocation.getCurrentPosition(function(p){
+    GPS={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy)};
+    $('#gpsBox').innerHTML='<span class="ok">✓</span> '+GPS.lat+', '+GPS.lng+' (±'+GPS.acc+' m)';
+  },function(e){$('#gpsBox').innerHTML='<span class="bad">จับพิกัดไม่ได้: '+esc(e.message)+'</span>';},{enableHighAccuracy:true,timeout:15000});
+}
+function fakeSlip(){
+  $('#slipBox').innerHTML='<div class="gps"><span class="spin"></span> ส่งให้ SlipOK ตรวจ… (เดโม)</div>';
+  setTimeout(function(){SLIP={verified:true,amount:CUR.debt||3200,transRef:'010092101507665'};
+    $('#slipBox').innerHTML='<div class="gps"><span class="ok">✓ สลิปถูกต้อง</span><br>ยอด '+(CUR.debt||3200).toLocaleString()+' บาท<br>Ref: 010092101507665</div>';},900);
+}
+function save(btn){
+  if(!GPS){alert('กรุณาจับพิกัด GPS ก่อนบันทึก');return;}
+  btn.innerHTML='<span class="spin"></span> กำลังบันทึก…';btn.disabled=true;
+  setTimeout(function(){CUR.status=$('#st').value;alert('บันทึกแล้ว ✓ (เดโม) พร้อมพิกัด '+GPS.lat+','+GPS.lng);go('list');},700);
+}
+
+function mapView(){
+  $('#view').innerHTML=filterBar()+'<div class="mut" style="margin-bottom:8px">แตะหมุดเพื่อดูร้าน · ซูม/เลื่อนได้ · สีตามสถานะ</div><div id="map"></div>';
+  var data=apply(TICKETS).filter(function(t){return t.lat&&t.lng;});
+  setTimeout(function(){
+    _map=L.map('map',{zoomControl:true}).setView([15,101],6);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(_map);
+    var pts=[];
+    data.forEach(function(t){
+      var c=STC[t.status]||'#3b82f6';
+      var m=L.circleMarker([+t.lat,+t.lng],{radius:8,color:'#0b1220',weight:2,fillColor:c,fillOpacity:1}).addTo(_map);
+      m.bindPopup('<b>'+esc(t.shop)+'</b><br><span style="color:#555">'+esc(t.prov)+' · TID '+esc(t.tid)+'</span><br>สถานะ: '+esc(t.status)+' · หนี้ '+t.debt.toLocaleString()+'<br><a href="https://www.google.com/maps/dir/?api=1&destination='+t.lat+','+t.lng+'" target="_blank" style="color:#2563eb">▶ นำทาง Google Maps</a>');
+      pts.push([+t.lat,+t.lng]);
+    });
+    if(pts.length)_map.fitBounds(pts,{padding:[40,40],maxZoom:12});
+  },60);
+}
+
+function route(){
+  var data=apply(TICKETS).filter(function(t){return t.status!=='Completed'&&t.status!=='Failed';});
+  var h='<button class="btn-pri" onclick="route()">🧭 คำนวณจากตำแหน่งฉัน (เดโม)</button><div style="height:10px"></div>';
+  var seq=data.slice().sort(function(a,b){return a.lat-b.lat;});var prev=null,tot=0;
+  h+='<div class="card"><div class="row"><h3>ลำดับแนะนำ</h3><span class="mut">haversine-nn</span></div><div class="mut">เรียงร้านที่ควรไปก่อน-หลัง</div></div>';
+  seq.forEach(function(s,i){var leg=prev?Math.round(hav(prev,s)):0;tot+=leg;prev=s;
+    h+='<div class="card"><div class="row"><h3>'+(i+1)+'. '+esc(s.shop)+'</h3><a class="nav-go" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination='+s.lat+','+s.lng+'">🧭 นำทาง</a></div><div class="mut">'+esc(s.prov)+' · <span style="color:#5dd6a0">+'+leg+' กม.</span></div></div>';
+  });
+  if(!seq.length)h+='<div class="center">ไม่มีร้านในตัวกรองนี้</div>';
+  $('#view').innerHTML=h;
+}
+function hav(a,b){var R=6371,dLat=(b.lat-a.lat)*Math.PI/180,dLng=(b.lng-a.lng)*Math.PI/180,la1=a.lat*Math.PI/180,la2=b.lat*Math.PI/180;var h=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(la1)*Math.cos(la2)*Math.sin(dLng/2)*Math.sin(dLng/2);return R*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h));}
+
+function dash(){
+  var agents=[{n:'ปาริชาติ',u:24,c:14,f:2,s:11},{n:'สมชาย',u:19,c:10,f:3,s:8},{n:'มาลี',u:12,c:7,f:1,s:5}];var max=24;
+  var h='<div class="card"><h3>ภาพรวม</h3><div class="mut">งานทั้งหมด 142</div><div style="margin-top:6px"><span class="pill">New: 38</span><span class="pill">On Site: 12</span><span class="pill">Completed: 84</span><span class="pill">Failed: 8</span></div></div>';
+  agents.forEach(function(a){h+='<div class="card"><div class="row"><h3>'+a.n+'</h3><span class="mut">'+a.u+' อัปเดต</span></div><div class="mut">✓ เสร็จ '+a.c+' · ✗ ล้มเหลว '+a.f+' · 🧾 สลิป '+a.s+'</div><div class="bar"><i style="width:'+Math.round(a.u/max*100)+'%"></i></div></div>';});
+  $('#view').innerHTML=h;
+}
+list();
+</script>
+</body>
+</html>
